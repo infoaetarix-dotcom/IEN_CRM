@@ -30,6 +30,15 @@ const display = localFont({
   display: 'swap',
 });
 
+// Nexus landing-page headings (tailwind `font-heading`). Latin subset only,
+// self-hosted for the same CI reason as above.
+const heading = localFont({
+  src: './fonts/Sora-600-800.woff2',
+  weight: '600 800',
+  variable: '--font-heading',
+  display: 'swap',
+});
+
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'),
   title: 'Aetarix CRM',
@@ -49,7 +58,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" className={`${sans.variable} ${serif.variable} ${display.variable}`}>
+    <html lang="en" className={`${sans.variable} ${serif.variable} ${display.variable} ${heading.variable}`}>
       <body className="font-sans antialiased">
         {children}
         <RegisterServiceWorker />

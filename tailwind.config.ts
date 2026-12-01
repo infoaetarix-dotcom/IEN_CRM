@@ -36,6 +36,17 @@ const config: Config = {
           gray: '#F3F5F8',
           ink: '#111827',
         },
+        // Nexus landing page (app/page.tsx + components/landing). Kept apart
+        // from `marketing` because /super still uses those tokens.
+        nexus: {
+          navy: '#0a1a30',
+          blue: '#2b83e0', // accents, icons, large text only (3.9:1 on white)
+          cyan: '#36c2f5',
+          action: '#1667c4', // buttons + links on light (white text passes AA)
+          surface: '#f3f7fc',
+          muted: '#4a5a70',
+          border: '#dbe4ef',
+        },
         // Per-tenant theme (admin panel, login, forgot/change/update password)
         // — backed by CSS vars so a consultancy's chosen theme (see
         // lib/branding/themes.ts) can be injected per-request without a
@@ -84,6 +95,8 @@ const config: Config = {
         sans: ['var(--font-sans)', 'system-ui', 'sans-serif'],
         // Display serif for the marketing page's major headings only.
         display: ['var(--font-display)', 'Georgia', 'serif'],
+        // Nexus landing page headings (Sora).
+        heading: ['var(--font-heading)', 'var(--font-sans)', 'system-ui', 'sans-serif'],
         // Tenant-theme heading font — swaps per-request between the display
         // serif and the body serif depending on the org's chosen theme.
         'tenant-display': ['var(--tenant-font-display)', 'Georgia', 'serif'],

@@ -16,14 +16,17 @@ import { resolveTheme } from '@/lib/branding/themes';
  * cropping/maskable padding would look broken on real home screens. Revisit
  * if per-tenant icons are ever worth the image-processing work.
  */
+// Platform (no tenant known) install uses the Nexus product brand.
+const NEXUS_NAVY = '#0a1a30';
+
 export default async function manifest(): Promise<MetadataRoute.Manifest> {
   const brand = await resolveVisitorBrand();
   const theme = resolveTheme(brand?.themeKey);
 
   return {
     id: '/',
-    name: brand ? `${brand.legalName} CRM` : 'Aetarix CRM',
-    short_name: brand?.name ?? 'Aetarix CRM',
+    name: brand ? `${brand.legalName} CRM` : 'Nexus by Aetarix',
+    short_name: brand?.name ?? 'Nexus',
     description: brand
       ? `Manage leads and applications for ${brand.name}.`
       : 'Study-abroad consultancy CRM.',
@@ -32,8 +35,8 @@ export default async function manifest(): Promise<MetadataRoute.Manifest> {
     // The phone's own launch screen uses this colour; matching the in-app
     // splash (AppSplash, brand navy) means opening flows from one into the
     // other with no white or black flash.
-    background_color: theme.tokens.navy,
-    theme_color: theme.tokens.navy,
+    background_color: brand ? theme.tokens.navy : NEXUS_NAVY,
+    theme_color: brand ? theme.tokens.navy : NEXUS_NAVY,
     icons: [
       { src: '/icon-512.png', sizes: '192x192', type: 'image/png' },
       { src: '/icon-512.png', sizes: '512x512', type: 'image/png' },

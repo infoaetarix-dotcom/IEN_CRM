@@ -56,6 +56,14 @@
   }
 }
 
+/* Smooth anchor scrolling on the landing page only — the CRM keeps the
+   browser default. Sections carry scroll-margin-top for the sticky header. */
+@media (prefers-reduced-motion: no-preference) {
+  html:has(.landing-root) {
+    scroll-behavior: smooth;
+  }
+}
+
 /* Native <details> disclosure marker — replaced with our own icon. */
 .disclosure-summary {
   list-style: none;
