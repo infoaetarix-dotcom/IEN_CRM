@@ -42,22 +42,27 @@ export function CreateQueryDialog({
           <Plus className="h-4 w-4" /> Create query
         </button>
       </DialogTrigger>
-      <DialogContent className="max-w-3xl">
-        <DialogHeader>
+      {/* The frame itself doesn't scroll — only the body below the header does —
+          so the title and the primitive's absolutely-positioned close (X) stay
+          pinned while a long form scrolls. */}
+      <DialogContent className="flex max-w-3xl flex-col gap-0 overflow-hidden p-0">
+        <DialogHeader className="shrink-0 border-b border-slate-900/10 px-6 pb-4 pt-6">
           <DialogTitle className="font-tenant-display text-tenant-ink">Create query</DialogTitle>
           <DialogDescription>
             For a query taken over the phone or in person — nothing is required, save whatever you have.
           </DialogDescription>
         </DialogHeader>
-        {aiEnabled && (
-          <PasteLeadEntry
-            onExtracted={(data) => {
-              setInitial(data);
-              setFormKey((k) => k + 1);
-            }}
-          />
-        )}
-        <QuickQueryForm key={formKey} consentName={consentName} onClose={handleClose} initial={initial} />
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 pb-6 pt-4">
+          {aiEnabled && (
+            <PasteLeadEntry
+              onExtracted={(data) => {
+                setInitial(data);
+                setFormKey((k) => k + 1);
+              }}
+            />
+          )}
+          <QuickQueryForm key={formKey} consentName={consentName} onClose={handleClose} initial={initial} />
+        </div>
       </DialogContent>
     </Dialog>
   );
