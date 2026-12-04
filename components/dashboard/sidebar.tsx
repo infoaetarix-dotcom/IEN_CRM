@@ -12,7 +12,6 @@ import {
   Banknote,
   Activity,
   FileText,
-  Settings,
   MessageSquare,
   Clock,
   type LucideIcon,
@@ -52,7 +51,7 @@ const NAV: NavItem[] = [
   },
   { href: '/messages', label: 'Messages', icon: MessageSquare, moduleKey: 'team_chat' },
   { href: '/attendance', label: 'Attendance', icon: Clock, adminOnly: true, moduleKey: 'attendance' },
-  { href: '/settings', label: 'Settings', icon: Settings },
+  // Settings lives in the navbar account menu, not here.
 ];
 
 export function Sidebar({
