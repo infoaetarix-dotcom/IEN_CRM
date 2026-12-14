@@ -121,6 +121,10 @@ Never leave `main` broken: the client is using it right now.
   keeping Supabase awake). They're exempt from the login redirect in
   `middleware.ts` because they check the secret themselves.
   There are **no database backups** on this tier.
+- **Vercel functions must run next to Supabase.** The database is in Tokyo
+  (`ap-northeast-1`), so `vercel.json` pins functions to `hnd1`. Vercel's
+  default (`iad1`, Washington DC) made every DB round trip cross the Pacific
+  and each CRM click took seconds. If Supabase ever moves, move this too.
 - **Kill stray dev servers on port 3000 before e2e** — Playwright's
   `reuseExistingServer` will silently serve a stale build.
 - Playwright `getByLabel('New password')` also matches "Confirm new password";

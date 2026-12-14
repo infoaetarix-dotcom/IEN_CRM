@@ -24,9 +24,10 @@ describe('buildSourceData', () => {
 });
 
 describe('buildPipelineData', () => {
-  it('includes all four statuses with zeros', () => {
+  it('includes every status with zeros', () => {
     const d = buildPipelineData(leads);
-    expect(d).toHaveLength(4);
+    expect(d).toHaveLength(5);
+    expect(d.find((x) => x.label === 'Not responding')!.value).toBe(0);
     expect(d.find((x) => x.label === 'Raw lead')!.value).toBe(1);
     expect(d.find((x) => x.label === 'Rejected')!.value).toBe(0);
   });

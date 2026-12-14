@@ -36,8 +36,12 @@ import { getOpenFollowUps } from '@/lib/follow-ups/load';
 import { FollowUpTag } from '@/components/dashboard/follow-ups/follow-up-button';
 import { ApplicationsFilters } from '@/components/dashboard/applications/applications-filters';
 import { ExportDialog } from '@/components/dashboard/export-dialog';
+import { ListPagination } from '@/components/dashboard/list-pagination';
+import { RememberListUrl } from '@/components/dashboard/list-return';
 
 export const metadata = { title: 'Applications' };
+
+const PAGE_SIZE = 20;
 
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL ?? '';
 
@@ -156,9 +160,26 @@ export default async function ApplicationsPage({
   for (const a of reportFiltered) {
     stageCounts[APPLICATION_STATUS_STAGE[a.status as ApplicationStatus]]++;
   }
-  const visibleApplications = activeStage
+  const stageFiltered = activeStage
     ? reportFiltered.filter((a) => APPLICATION_STATUS_STAGE[a.status as ApplicationStatus] === activeStage)
     : reportFiltered;
+
+  // Paged in memory: the list is already fetched whole for the filters and
+  // stage counts above. The page lives in the URL so Back returns to it.
+  const totalPages = Math.max(1, Math.ceil(stageFiltered.length / PAGE_SIZE));
+  const pageParam = parseInt((Array.isArray(sp.page) ? sp.page[0] : sp.page) ?? '1', 10) || 1;
+  const page = Math.min(totalPages, Math.max(1, pageParam));
+  const visibleApplications = stageFiltered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const buildPageHref = (p: number) => {
+    const next = new URLSearchParams();
+    for (const [key, value] of Object.entries(sp)) {
+      const v = Array.isArray(value) ? value[0] : value;
+      if (key !== 'page' && v) next.set(key, v);
+    }
+    if (p > 1) next.set('page', String(p));
+    const qs = next.toString();
+    return qs ? `/applications?${qs}` : '/applications';
+  };
 
   return (
     <div className="space-y-6">
@@ -299,6 +320,9 @@ export default async function ApplicationsPage({
           </Table>
         </CardContent>
       </Card>
+
+      <ListPagination page={page} totalPages={totalPages} hrefFor={buildPageHref} />
+      <RememberListUrl list="applications" />
     </div>
   );
 }

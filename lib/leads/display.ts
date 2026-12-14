@@ -3,13 +3,14 @@
 
 /**
  * A lead's own pipeline stage (leads.status, type `lead_stage` — see
- * 0034_lead_status_v2.sql). Deliberately just 4 values: staff move a lead
+ * 0034_lead_status_v2.sql, 0053_dormant_statuses.sql). Deliberately few values: staff move a lead
  * through them, not the finer-grained per-application status below.
  */
 export const LEAD_STATUSES = [
   'raw_lead',
   'document_processing',
   'application_generated',
+  'not_responding',
   'rejected',
 ] as const;
 export type LeadStatus = (typeof LEAD_STATUSES)[number];
@@ -18,6 +19,7 @@ export const STATUS_LABELS: Record<LeadStatus, string> = {
   raw_lead: 'Raw lead',
   document_processing: 'Document processing',
   application_generated: 'Application generated',
+  not_responding: 'Not responding',
   rejected: 'Rejected',
 };
 
@@ -28,6 +30,7 @@ export const STATUS_BADGE: Record<
   raw_lead: 'info',
   document_processing: 'warning',
   application_generated: 'success',
+  not_responding: 'neutral',
   rejected: 'danger',
 };
 
@@ -37,7 +40,7 @@ export const STATUS_BADGE: Record<
  * the client's real 4-stage admissions pipeline (see
  * 0044_application_stage_statuses.sql): Application -> Fee Deposit -> Visa
  * -> Enrollment, each with its own set of specific outcomes. Rejected/
- * Deferred/Refunded are stage-specific (e.g. app_rejected vs
+ * Deferred/Refunded/Dormant are stage-specific (e.g. app_rejected vs
  * deposit_rejected) so staff can tell *where* an application fell out,
  * not just that it did.
  */
@@ -60,6 +63,7 @@ export const APPLICATION_STATUSES = [
   'pci_gte_interview',
   'app_rejected',
   'app_deferred',
+  'app_dormant',
   // Stage 2: Fee Deposit
   'deposit_1_paid',
   'deposit_2_paid',
@@ -67,13 +71,16 @@ export const APPLICATION_STATUSES = [
   'deposit_rejected',
   'deposit_deferred',
   'deposit_refunded',
+  'deposit_dormant',
   // Stage 3: Visa
   'visa_submitted',
   'visa_accepted',
   'visa_rejected',
   'visa_refunded',
+  'visa_dormant',
   // Stage 4: Enrollment
   'enrolled',
+  'enrollment_dormant',
 ] as const;
 export type ApplicationStatus = (typeof APPLICATION_STATUSES)[number];
 
@@ -85,17 +92,21 @@ export const APPLICATION_STATUS_LABELS: Record<ApplicationStatus, string> = {
   pci_gte_interview: 'PCI / GTE Interview',
   app_rejected: 'Rejected — Application',
   app_deferred: 'Deferred — Application',
+  app_dormant: 'Dormant — Application',
   deposit_1_paid: 'Deposit 1 Paid',
   deposit_2_paid: 'Deposit 2 Paid',
   cas_coe_i20_received: 'CAS / COE / I-20 Received',
   deposit_rejected: 'Rejected — Fee Deposit',
   deposit_deferred: 'Deferred — Fee Deposit',
   deposit_refunded: 'Refunded — Fee Deposit',
+  deposit_dormant: 'Dormant — Fee Deposit',
   visa_submitted: 'Visa Application Submitted',
   visa_accepted: 'Visa Accepted',
   visa_rejected: 'Visa Rejected',
   visa_refunded: 'Refunded — Visa',
+  visa_dormant: 'Dormant — Visa',
   enrolled: 'Student Enrolled',
+  enrollment_dormant: 'Dormant — Enrollment',
 };
 
 export const APPLICATION_STATUS_STAGE: Record<ApplicationStatus, ApplicationStage> = {
@@ -106,17 +117,21 @@ export const APPLICATION_STATUS_STAGE: Record<ApplicationStatus, ApplicationStag
   pci_gte_interview: 'application',
   app_rejected: 'application',
   app_deferred: 'application',
+  app_dormant: 'application',
   deposit_1_paid: 'fee_deposit',
   deposit_2_paid: 'fee_deposit',
   cas_coe_i20_received: 'fee_deposit',
   deposit_rejected: 'fee_deposit',
   deposit_deferred: 'fee_deposit',
   deposit_refunded: 'fee_deposit',
+  deposit_dormant: 'fee_deposit',
   visa_submitted: 'visa',
   visa_accepted: 'visa',
   visa_rejected: 'visa',
   visa_refunded: 'visa',
+  visa_dormant: 'visa',
   enrolled: 'enrollment',
+  enrollment_dormant: 'enrollment',
 };
 
 /** Statuses grouped by stage, in display order — backs the grouped status dropdown. */
@@ -140,17 +155,21 @@ export const APPLICATION_STATUS_BADGE: Record<
   pci_gte_interview: 'warning',
   app_rejected: 'danger',
   app_deferred: 'neutral',
+  app_dormant: 'neutral',
   deposit_1_paid: 'info',
   deposit_2_paid: 'accent',
   cas_coe_i20_received: 'success',
   deposit_rejected: 'danger',
   deposit_deferred: 'neutral',
   deposit_refunded: 'neutral',
+  deposit_dormant: 'neutral',
   visa_submitted: 'info',
   visa_accepted: 'success',
   visa_rejected: 'danger',
   visa_refunded: 'neutral',
+  visa_dormant: 'neutral',
   enrolled: 'success',
+  enrollment_dormant: 'neutral',
 };
 
 export function isApplicationStatus(v: string): v is ApplicationStatus {

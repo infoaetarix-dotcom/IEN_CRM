@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { ChevronLeft, ChevronRight, Users } from 'lucide-react';
+import { Users } from 'lucide-react';
 import { requireUser } from '@/lib/auth/guards';
 import { getOrgBrand } from '@/lib/branding/org';
 import { createClient } from '@/lib/supabase/server';
@@ -16,6 +16,8 @@ import { PageHeader } from '@/components/dashboard/page-header';
 import { LeadsFilters } from '@/components/dashboard/leads-filters';
 import { CreateQueryDialog } from '@/components/dashboard/create-query-dialog';
 import { ExportDialog } from '@/components/dashboard/export-dialog';
+import { ListPagination } from '@/components/dashboard/list-pagination';
+import { RememberListUrl } from '@/components/dashboard/list-return';
 import {
   RestoreLeadButton,
   LeadRowActions,
@@ -73,12 +75,17 @@ export default async function LeadsPage({
 
   const supabase = await createClient();
 
-  const { data: chatbotModule } = await supabase
-    .from('organization_modules')
-    .select('enabled')
-    .eq('organization_id', profile.organization_id)
-    .eq('module_key', 'chatbot')
-    .maybeSingle();
+  // Both needed before the main batch below (the timezone shapes the
+  // filters), but not by each other — one round trip, not two.
+  const [{ data: chatbotModule }, { timezone }] = await Promise.all([
+    supabase
+      .from('organization_modules')
+      .select('enabled')
+      .eq('organization_id', profile.organization_id)
+      .eq('module_key', 'chatbot')
+      .maybeSingle(),
+    getReportingSettings(profile.organization_id!),
+  ]);
   const aiEnabled = chatbotModule?.enabled === true;
 
   let query = supabase
@@ -88,7 +95,6 @@ export default async function LeadsPage({
       { count: 'exact' },
     );
 
-  const { timezone } = await getReportingSettings(profile.organization_id!);
   query = applyLeadFilters(query, {
     q,
     status,
@@ -314,36 +320,8 @@ export default async function LeadsPage({
         </Table>
       </div>
 
-      {/* Pagination */}
-      <div className="flex items-center justify-between">
-        <p className="text-sm text-muted-foreground">
-          Page {page} of {totalPages}
-        </p>
-        <div className="flex gap-2">
-          <Link
-            href={buildPageHref(Math.max(1, page - 1))}
-            aria-disabled={page <= 1}
-            className={`inline-flex h-9 items-center gap-1 rounded-md border border-tenant-ink/15 px-3 text-sm ${
-              page <= 1
-                ? 'pointer-events-none opacity-40'
-                : 'hover:bg-tenant-gray'
-            }`}
-          >
-            <ChevronLeft className="h-4 w-4" /> Prev
-          </Link>
-          <Link
-            href={buildPageHref(Math.min(totalPages, page + 1))}
-            aria-disabled={page >= totalPages}
-            className={`inline-flex h-9 items-center gap-1 rounded-md border border-tenant-ink/15 px-3 text-sm ${
-              page >= totalPages
-                ? 'pointer-events-none opacity-40'
-                : 'hover:bg-tenant-gray'
-            }`}
-          >
-            Next <ChevronRight className="h-4 w-4" />
-          </Link>
-        </div>
-      </div>
+      <ListPagination page={page} totalPages={totalPages} hrefFor={buildPageHref} />
+      <RememberListUrl list="leads" />
     </div>
   );
 }

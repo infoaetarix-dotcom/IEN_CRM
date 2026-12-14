@@ -28,6 +28,7 @@ export function ApplicationStageTabs({
     const next = new URLSearchParams(params.toString());
     if (stage) next.set('stage', stage);
     else next.delete('stage');
+    next.delete('page'); // a different stage starts at its first page
     startTransition(() => router.push(`${pathname}?${next.toString()}`));
   }
 

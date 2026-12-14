@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
 import { ArrowLeft, GraduationCap } from 'lucide-react';
+import { BackToListLink } from '@/components/dashboard/list-return';
 import { requireUser } from '@/lib/auth/guards';
 import { createClient } from '@/lib/supabase/server';
 import { ageFromDob } from '@/lib/utils';
@@ -56,6 +57,8 @@ export default async function ApplicationDetailPage({
 }) {
   const { id } = await params;
   const profile = await requireUser();
+  // Started now, awaited at the end — no reason to queue it behind the rest.
+  const settingsPromise = getReportingSettings(profile.organization_id!);
   const supabase = await createClient();
 
   const { data: app } = await supabase
@@ -150,16 +153,24 @@ export default async function ApplicationDetailPage({
   };
 
   // "Today" for follow-ups, in the org's reporting time zone.
-  const todayKey = zonedDateKey(new Date(), (await getReportingSettings(profile.organization_id!)).timezone);
+  const todayKey = zonedDateKey(new Date(), (await settingsPromise).timezone);
 
   return (
     <div className="space-y-6">
-      <Link
-        href={lead ? `/leads/${lead.id}` : '/applications'}
-        className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-tenant-accent"
-      >
-        <ArrowLeft className="h-4 w-4" /> Back to {lead?.full_name || 'lead'}
-      </Link>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
+        <BackToListLink
+          list="applications"
+          fallbackHref="/applications"
+          className="inline-flex items-center gap-1 hover:text-tenant-accent"
+        >
+          <ArrowLeft className="h-4 w-4" /> Back to applications
+        </BackToListLink>
+        {lead && (
+          <Link href={`/leads/${lead.id}`} className="inline-flex items-center gap-1 hover:text-tenant-accent">
+            <ArrowLeft className="h-4 w-4" /> Back to {lead.full_name || 'lead'}
+          </Link>
+        )}
+      </div>
 
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>

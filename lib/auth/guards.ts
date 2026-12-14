@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { cache } from 'react';
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 
@@ -17,17 +18,18 @@ export interface SessionProfile {
 }
 
 /**
- * Require an authenticated, active user. Redirects to /login otherwise.
- * Returns the user's profile — including org + super-admin — for downstream
- * authorization. RLS is the backstop; these checks are the first layer.
+ * The signed-in user's profile, or null. Memoized per request with React
+ * cache(): the layout, its generateMetadata and the page each need it, and
+ * without this every page view paid for the same auth round trip + profile
+ * read three times over. Still verified with getUser() (a call to Supabase
+ * Auth), never trusted from the cookie alone.
  */
-export async function requireUser(): Promise<SessionProfile> {
+export const getSessionProfile = cache(async (): Promise<SessionProfile | null> => {
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
-
-  if (!user) redirect('/login');
+  if (!user) return null;
 
   const { data: profile } = await supabase
     .from('profiles')
@@ -36,13 +38,23 @@ export async function requireUser(): Promise<SessionProfile> {
     )
     .eq('id', user.id)
     .single();
-
-  if (!profile || !profile.is_active) redirect('/login');
+  if (!profile) return null;
 
   return {
     ...(profile as Omit<SessionProfile, 'email'>),
     email: user.email ?? null,
   };
+});
+
+/**
+ * Require an authenticated, active user. Redirects to /login otherwise.
+ * Returns the user's profile — including org + super-admin — for downstream
+ * authorization. RLS is the backstop; these checks are the first layer.
+ */
+export async function requireUser(): Promise<SessionProfile> {
+  const profile = await getSessionProfile();
+  if (!profile || !profile.is_active) redirect('/login');
+  return profile;
 }
 
 /**

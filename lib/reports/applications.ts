@@ -22,8 +22,14 @@ const AFTER_OFFER: ApplicationStatus[] = [
   'deposit_rejected',
   'deposit_deferred',
   'deposit_refunded',
+  'deposit_dormant',
 ];
 const VISA_STAGE: ApplicationStatus[] = ['visa_submitted', 'visa_accepted', 'visa_rejected', 'visa_refunded'];
+// Dormant = went quiet somewhere in a stage, so it only implies the stages
+// *before* it: visa_dormant has its CAS but may never have applied for the
+// visa; enrollment_dormant got the visa but isn't enrolled.
+const REACHED_VISA: ApplicationStatus[] = [...VISA_STAGE, 'visa_dormant'];
+const REACHED_ENROLLMENT: ApplicationStatus[] = ['enrolled', 'enrollment_dormant'];
 
 export interface Milestone {
   key: string;
@@ -39,16 +45,27 @@ export const MILESTONES: Milestone[] = [
   {
     key: 'offer',
     label: 'Offers received',
-    statuses: ['conditional_offer', 'unconditional_offer', ...AFTER_OFFER, ...VISA_STAGE, 'enrolled'],
+    statuses: ['conditional_offer', 'unconditional_offer', ...AFTER_OFFER, ...REACHED_VISA, ...REACHED_ENROLLMENT],
   },
   {
     key: 'deposit',
     label: 'Deposit paid',
-    statuses: ['deposit_1_paid', 'deposit_2_paid', 'cas_coe_i20_received', 'deposit_refunded', ...VISA_STAGE, 'enrolled'],
+    statuses: [
+      'deposit_1_paid',
+      'deposit_2_paid',
+      'cas_coe_i20_received',
+      'deposit_refunded',
+      ...REACHED_VISA,
+      ...REACHED_ENROLLMENT,
+    ],
   },
-  { key: 'cas', label: 'CAS / COE / I-20 received', statuses: ['cas_coe_i20_received', ...VISA_STAGE, 'enrolled'] },
-  { key: 'visa_applied', label: 'Visa applied', statuses: [...VISA_STAGE, 'enrolled'] },
-  { key: 'visa_accepted', label: 'Visa accepted', statuses: ['visa_accepted', 'enrolled'] },
+  {
+    key: 'cas',
+    label: 'CAS / COE / I-20 received',
+    statuses: ['cas_coe_i20_received', ...REACHED_VISA, ...REACHED_ENROLLMENT],
+  },
+  { key: 'visa_applied', label: 'Visa applied', statuses: [...VISA_STAGE, ...REACHED_ENROLLMENT] },
+  { key: 'visa_accepted', label: 'Visa accepted', statuses: ['visa_accepted', ...REACHED_ENROLLMENT] },
   { key: 'visa_rejected', label: 'Visa rejected', statuses: ['visa_rejected'], tone: 'bad' },
   { key: 'enrolled', label: 'Students enrolled', statuses: ['enrolled'] },
   { key: 'app_rejected', label: 'Rejected by university', statuses: ['app_rejected'], tone: 'bad' },
@@ -56,6 +73,11 @@ export const MILESTONES: Milestone[] = [
     key: 'deferred',
     label: 'Deferred',
     statuses: ['app_deferred', 'deposit_deferred'],
+  },
+  {
+    key: 'dormant',
+    label: 'Dormant',
+    statuses: ['app_dormant', 'deposit_dormant', 'visa_dormant', 'enrollment_dormant'],
   },
 ];
 

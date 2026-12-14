@@ -2,7 +2,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
-import { requireUser } from '@/lib/auth/guards';
+import { getSessionProfile, requireUser } from '@/lib/auth/guards';
 import { createClient } from '@/lib/supabase/server';
 import { getOrgBrand } from '@/lib/branding/org';
 import { resolveTheme } from '@/lib/branding/themes';
@@ -25,18 +25,10 @@ import { getClockState } from '@/lib/attendance/server';
  * component's job below, not metadata generation's.
  */
 export async function generateMetadata(): Promise<Metadata> {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return {};
-
-  const { data: profile } = await supabase
-    .from('profiles')
-    .select('organization_id')
-    .eq('id', user.id)
-    .single();
-  const brand = await getOrgBrand(profile?.organization_id ?? null);
+  // Both memoized per request, so this shares the layout's reads — free.
+  const profile = await getSessionProfile();
+  if (!profile) return {};
+  const brand = await getOrgBrand(profile.organization_id);
 
   return {
     title: { default: brand.name, template: `%s — ${brand.name}` },
@@ -62,42 +54,45 @@ export default async function AdminLayout({
   // /change-password page lives outside this layout, so there's no redirect loop.
   if (profile.must_change_password) redirect('/change-password');
 
-  // Tenant brand — never hardcode a client here; consultancy #2 uses this too.
-  const brand = await getOrgBrand(profile.organization_id);
-  const theme = resolveTheme(brand.themeKey);
-
-  // Which opt-in modules (e.g. Finance) this org has enabled — drives nav
-  // visibility. The route itself re-checks this independently; hiding the
-  // link is a UX nicety, not the access control.
+  // Every read below is independent of the others except the two
+  // module-gated ones, so they run in two parallel rounds instead of six
+  // sequential round trips — this layout wraps every CRM page.
   const supabase = await createClient();
-  const { data: orgModules } = await supabase
-    .from('organization_modules')
-    .select('module_key')
-    .eq('organization_id', profile.organization_id)
-    .eq('enabled', true);
+  const [brand, { data: orgModules }, { data: notifications }] = await Promise.all([
+    // Tenant brand — never hardcode a client here; consultancy #2 uses this too.
+    getOrgBrand(profile.organization_id),
+    // Which opt-in modules (e.g. Finance) this org has enabled — drives nav
+    // visibility. The route itself re-checks this independently; hiding the
+    // link is a UX nicety, not the access control.
+    supabase
+      .from('organization_modules')
+      .select('module_key')
+      .eq('organization_id', profile.organization_id)
+      .eq('enabled', true),
+    supabase
+      .from('notifications')
+      .select('id, type, title, body, link, read_at, created_at')
+      .eq('profile_id', profile.id)
+      .order('created_at', { ascending: false })
+      .limit(20),
+  ]);
+  const theme = resolveTheme(brand.themeKey);
   const enabledModules = (orgModules ?? []).map((m) => m.module_key);
-
-  const { data: notifications } = await supabase
-    .from('notifications')
-    .select('id, type, title, body, link, read_at, created_at')
-    .eq('profile_id', profile.id)
-    .order('created_at', { ascending: false })
-    .limit(20);
 
   // Team chat (opt-in module): starting unread counts for the sidebar
   // badge; ChatProvider keeps them live from here.
+  // Attendance (opt-in module): agents get Clock in / Clock out in the top
+  // bar. Admins don't clock in; they read everyone's records on /attendance.
   const chatOn = enabledModules.includes('team_chat');
-  const { data: inbox } = chatOn ? await supabase.rpc('chat_inbox') : { data: null };
+  const clockOn =
+    enabledModules.includes('attendance') && profile.role === 'agent' && !!profile.organization_id;
+  const [{ data: inbox }, clockState] = await Promise.all([
+    chatOn ? supabase.rpc('chat_inbox') : Promise.resolve({ data: null }),
+    clockOn ? getClockState({ ...profile, organization_id: profile.organization_id! }) : Promise.resolve(null),
+  ]);
   const initialUnread = Object.fromEntries(
     ((inbox ?? []) as { conversation_id: string; unread_count: number }[]).map((c) => [c.conversation_id, c.unread_count]),
   );
-
-  // Attendance (opt-in module): agents get Clock in / Clock out in the top
-  // bar. Admins don't clock in; they read everyone's records on /attendance.
-  const clockState =
-    enabledModules.includes('attendance') && profile.role === 'agent' && profile.organization_id
-      ? await getClockState({ ...profile, organization_id: profile.organization_id })
-      : null;
 
   const page = (
     <div

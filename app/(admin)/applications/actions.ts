@@ -184,7 +184,8 @@ async function advanceLeadToApplicationGenerated(params: {
   changedBy: string;
 }) {
   const { supabase, leadId, organizationId, currentStatus, changedBy } = params;
-  if (currentStatus !== 'raw_lead' && currentStatus !== 'document_processing') return;
+  // A lead that had gone quiet but now has an application is clearly back.
+  if (!['raw_lead', 'document_processing', 'not_responding'].includes(currentStatus)) return;
 
   const { count: appCount } = await supabase
     .from('applications')
