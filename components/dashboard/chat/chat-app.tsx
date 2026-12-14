@@ -257,7 +257,8 @@ export function ChatApp({
               setInbox((prev) => {
                 const current = prev.find((c) => c.conversation_id === m.conversation_id);
                 if (!current) return prev;
-                const updated = { ...current, last_message_at: m.created_at, last_message_body: m.body, last_sender_id: me };
+                const preview = m.body || (m.attachment_name ? `📎 ${m.attachment_name}` : '');
+                const updated = { ...current, last_message_at: m.created_at, last_message_body: preview, last_sender_id: me };
                 return [updated, ...prev.filter((c) => c.conversation_id !== m.conversation_id)];
               })
             }

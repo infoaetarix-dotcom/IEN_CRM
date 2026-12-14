@@ -23,7 +23,7 @@ async function asUser(email: string) {
   return c;
 }
 
-const lastBubble = (page: Page) => page.getByRole('log', { name: 'Messages' }).getByRole('button').last();
+const lastBubble = (page: Page) => page.getByRole('log', { name: 'Messages' }).getByTestId('chat-bubble').last();
 
 async function cleanChats(org: string) {
   const svc = serviceClient();
