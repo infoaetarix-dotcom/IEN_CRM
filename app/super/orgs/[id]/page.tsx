@@ -24,6 +24,7 @@ import { OrgBranding } from '@/components/super/org-branding';
 import { OrgDomains } from '@/components/super/org-domains';
 import { OrgSenderEmail } from '@/components/super/org-sender-email';
 import { OrgActivity } from '@/components/super/org-activity';
+import { ACTIVITY_COLUMNS, EMPTY_ACTIVITY_OPTIONS, type ActivityEntry } from '@/lib/activity/types';
 import { SendResetButton } from '@/components/super/send-reset-button';
 import { brandFromOrg } from '@/lib/branding';
 import { OrgAttendance } from '@/components/super/org-attendance';
@@ -82,12 +83,15 @@ export default async function OrgDetail({
   // activity_entries' RLS only grants read to the owning org's own admin —
   // deliberately no super-admin bypass, so this cross-org read goes through
   // the service role like the staff email lookups above.
-  const { data: activityEntries } = await service
-    .from('activity_entries')
-    .select('id, category, title, description, activity_date, created_at')
-    .eq('organization_id', id)
-    .order('activity_date', { ascending: false })
-    .order('created_at', { ascending: false });
+  const [{ data: activityEntries }, { data: activitySettings }] = await Promise.all([
+    service
+      .from('activity_entries')
+      .select(ACTIVITY_COLUMNS)
+      .eq('organization_id', id)
+      .order('activity_date', { ascending: true })
+      .order('created_at', { ascending: true }),
+    service.from('activity_settings').select('themes, formats, statuses').eq('organization_id', id).maybeSingle(),
+  ]);
 
   // chatbot_settings has no RLS policy for `authenticated` at all — only
   // ever read via the service role, and only ever from a super-admin-gated
@@ -245,10 +249,16 @@ export default async function OrgDetail({
         </CardHeader>
         <CardContent>
           <p className="mb-4 text-sm text-muted-foreground">
-            What you log here shows up as a read-only report in this consultancy&rsquo;s
-            own CRM, once Activity Tracker is checked on above.
+            The content calendar: upload the posting-plan Excel file (its Calendar sheet is
+            read row by row) or log posts by hand. It shows in this consultancy&rsquo;s own
+            CRM once Activity Tracker is checked on above; their admin can update each
+            post&rsquo;s Status.
           </p>
-          <OrgActivity orgId={org.id} entries={activityEntries ?? []} />
+          <OrgActivity
+            orgId={org.id}
+            entries={(activityEntries ?? []) as ActivityEntry[]}
+            options={activitySettings ?? EMPTY_ACTIVITY_OPTIONS}
+          />
         </CardContent>
       </Card>
 
