@@ -22,6 +22,7 @@ import {
   type LeadEditState,
 } from '@/components/dashboard/lead-editor';
 import { LeadActions } from '@/components/dashboard/lead-archive-controls';
+import { BackToListLink } from '@/components/dashboard/list-return';
 import { MessageHistoryDialog } from '@/components/dashboard/message-history-dialog';
 import { MESSAGE_HISTORY_COLUMNS } from '@/lib/email/history';
 import { CreateApplicationDialog } from '@/components/dashboard/applications/create-application-dialog';
@@ -74,6 +75,8 @@ export default async function LeadDetailPage({
 }) {
   const { id } = await params;
   const profile = await requireUser();
+  // Started now, awaited at the end — no reason to queue it behind the rest.
+  const settingsPromise = getReportingSettings(profile.organization_id!);
   const supabase = await createClient();
 
   // Independent reads — the lead row itself doesn't gate any of the others
@@ -203,16 +206,17 @@ export default async function LeadDetailPage({
   };
 
   // "Today" for follow-ups, in the org's reporting time zone.
-  const todayKey = zonedDateKey(new Date(), (await getReportingSettings(profile.organization_id!)).timezone);
+  const todayKey = zonedDateKey(new Date(), (await settingsPromise).timezone);
 
   return (
     <div className="space-y-6">
-      <Link
-        href="/leads"
+      <BackToListLink
+        list="leads"
+        fallbackHref="/leads"
         className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-tenant-accent"
       >
         <ArrowLeft className="h-4 w-4" /> Back to leads
-      </Link>
+      </BackToListLink>
 
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>

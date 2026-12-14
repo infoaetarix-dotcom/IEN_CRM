@@ -33,7 +33,13 @@ describe('application status/stage mapping', () => {
     }
   });
 
-  it('gives the enrollment stage exactly one status (Student Enrolled)', () => {
-    expect(APPLICATION_STATUSES_BY_STAGE.enrollment).toEqual(['enrolled']);
+  it('gives the enrollment stage Student Enrolled plus its Dormant', () => {
+    expect(APPLICATION_STATUSES_BY_STAGE.enrollment).toEqual(['enrolled', 'enrollment_dormant']);
+  });
+
+  it('gives every stage its own Dormant status', () => {
+    for (const statuses of Object.values(APPLICATION_STATUSES_BY_STAGE)) {
+      expect(statuses.filter((s) => s.endsWith('_dormant'))).toHaveLength(1);
+    }
   });
 });

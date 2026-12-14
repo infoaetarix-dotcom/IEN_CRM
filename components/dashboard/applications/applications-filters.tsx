@@ -49,6 +49,7 @@ export function ApplicationsFilters({
       else next.delete(key);
       // Changing anything by hand ends the "from the report" description.
       next.delete('label');
+      next.delete('page'); // reset to first page on any filter change
       startTransition(() => router.push(`${pathname}?${next.toString()}`));
     },
     [params, pathname, router],
