@@ -6,7 +6,7 @@ import { getOrgBrand } from '@/lib/branding/org';
 import { resolveTheme } from '@/lib/branding/themes';
 import { resolvePdfLogo } from '@/lib/branding/pdf-logo';
 import { ActivityReportDocument } from '@/lib/activity/report-pdf';
-import type { ActivityEntry } from '@/lib/activity/types';
+import { ACTIVITY_COLUMNS, type ActivityEntry } from '@/lib/activity/types';
 
 // @react-pdf/renderer needs real Node (fs, Buffer) — not Edge-compatible.
 export const runtime = 'nodejs';
@@ -57,13 +57,13 @@ export async function GET(request: NextRequest) {
 
   const { data: rawEntries } = await supabase
     .from('activity_entries')
-    .select('id, category, title, description, activity_date, created_at')
+    .select(ACTIVITY_COLUMNS)
     .eq('organization_id', profile.organization_id)
     .gte('activity_date', from)
     .lte('activity_date', to)
-    .order('activity_date', { ascending: false });
+    .order('activity_date', { ascending: true });
 
-  const entries: ActivityEntry[] = rawEntries ?? [];
+  const entries = (rawEntries ?? []) as ActivityEntry[];
 
   const brand = await getOrgBrand(profile.organization_id);
   const theme = resolveTheme(brand.themeKey);

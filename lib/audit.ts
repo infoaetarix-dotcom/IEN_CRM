@@ -28,6 +28,8 @@ export type AuditAction =
   | 'activity_entry_created'
   | 'activity_entry_updated'
   | 'activity_entry_deleted'
+  | 'activity_imported'
+  | 'activity_status_updated'
   | 'application_created'
   | 'application_updated'
   | 'application_deleted'

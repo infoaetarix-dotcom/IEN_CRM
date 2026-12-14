@@ -11,6 +11,7 @@ import { DEFAULT_TEMPLATES } from '@/lib/org/defaults';
 import { DEFAULT_THEME_KEY, THEME_LIST, type ThemeKey } from '@/lib/branding/themes';
 import { brandFromOrg } from '@/lib/branding';
 import { parseOfficeNetwork } from '@/lib/attendance/ip';
+import { parseActivityWorkbook } from '@/lib/activity/import';
 
 export interface SuperResult {
   ok: boolean;
@@ -671,17 +672,75 @@ This link can only be used once and expires shortly. If you weren't expecting th
   return { ok: true };
 }
 
+const dateKey = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Pick a valid date');
+// Optional text: blank → null (the CHECK constraints cap length, not emptiness).
+const optionalText = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .optional()
+    .transform((v) => v || null);
+
 const activityEntrySchema = z.object({
-  category: z.string().trim().min(1, 'Choose or enter a category').max(80),
-  title: z.string().trim().min(1, 'Title is required').max(200),
-  description: z.string().trim().max(2000).optional(),
-  activity_date: z.string().min(1, 'Pick a date'),
+  activity_date: dateKey,
+  topic: z.string().trim().min(1, 'Enter the topic').max(500),
+  theme: optionalText(80),
+  country: optionalText(80),
+  format: optionalText(80),
+  status: optionalText(80),
+  material_due: z
+    .string()
+    .optional()
+    .transform((v) => v || null)
+    .pipe(dateKey.nullable()),
+  post_link: optionalText(1000),
 });
 
+function readActivityForm(formData: FormData) {
+  const get = (k: string) => (formData.get(k) as string | null) ?? undefined;
+  return activityEntrySchema.safeParse({
+    activity_date: get('activity_date') ?? '',
+    topic: get('topic') ?? '',
+    theme: get('theme'),
+    country: get('country'),
+    format: get('format'),
+    status: get('status'),
+    material_due: get('material_due'),
+    post_link: get('post_link'),
+  });
+}
+
 /**
- * Log a piece of work Aetarix did for a consultancy. Super-admin only —
- * the org's own admin can only read these, never write (see
- * 0021_activity_tracker.sql; RLS has no write policy for `authenticated`).
+ * Remember any Theme / Format / Status values this org hasn't used before,
+ * so they show up in the dropdowns (both here and on the org's own
+ * Activity page, where its admin picks a Status).
+ */
+async function mergeActivityOptions(
+  service: ReturnType<typeof createServiceClient>,
+  orgId: string,
+  add: { themes?: (string | null)[]; formats?: (string | null)[]; statuses?: (string | null)[] },
+) {
+  const { data: current } = await service
+    .from('activity_settings')
+    .select('themes, formats, statuses')
+    .eq('organization_id', orgId)
+    .maybeSingle();
+  const merge = (a: string[] | undefined, b: (string | null)[] | undefined) =>
+    [...new Set([...(a ?? []), ...((b ?? []).filter(Boolean) as string[])])];
+  await service.from('activity_settings').upsert({
+    organization_id: orgId,
+    themes: merge(current?.themes, add.themes),
+    formats: merge(current?.formats, add.formats),
+    statuses: merge(current?.statuses, add.statuses),
+    updated_at: new Date().toISOString(),
+  });
+}
+
+/**
+ * Log one planned post for a consultancy by hand. Super-admin only — the
+ * org's own admin can only read these and change their Status (see
+ * 0055_activity_content_calendar.sql).
  */
 export async function createActivityEntry(
   orgId: string,
@@ -690,12 +749,7 @@ export async function createActivityEntry(
 ): Promise<SuperResult> {
   const superAdmin = await requireSuperAdmin();
 
-  const parsed = activityEntrySchema.safeParse({
-    category: formData.get('category') ?? '',
-    title: formData.get('title') ?? '',
-    description: (formData.get('description') as string) || undefined,
-    activity_date: formData.get('activity_date') ?? '',
-  });
+  const parsed = readActivityForm(formData);
   if (!parsed.success) {
     return { ok: false, error: parsed.error.issues[0]!.message };
   }
@@ -704,17 +758,11 @@ export async function createActivityEntry(
   const service = createServiceClient();
   const { data: entry, error } = await service
     .from('activity_entries')
-    .insert({
-      organization_id: orgId,
-      created_by: superAdmin.id,
-      category: d.category,
-      title: d.title,
-      description: d.description || null,
-      activity_date: d.activity_date,
-    })
+    .insert({ organization_id: orgId, created_by: superAdmin.id, ...d })
     .select('id')
     .single();
   if (error || !entry) return { ok: false, error: 'Could not save this entry.' };
+  await mergeActivityOptions(service, orgId, { themes: [d.theme], formats: [d.format], statuses: [d.status] });
 
   await writeAuditLog({
     actorId: superAdmin.id,
@@ -722,11 +770,67 @@ export async function createActivityEntry(
     action: 'activity_entry_created',
     entity: 'activity_entry',
     entityId: entry.id,
-    metadata: { category: d.category, title: d.title },
+    metadata: { topic: d.topic, date: d.activity_date },
   });
 
   revalidatePath(`/super/orgs/${orgId}`);
   return { ok: true };
+}
+
+const ACTIVITY_IMPORT_MAX_BYTES = 2 * 1024 * 1024;
+
+/**
+ * Upload a posting-plan spreadsheet: every row of its Calendar sheet is
+ * added as a new entry (re-uploading adds the rows again — agreed
+ * behaviour), and its Theme / Format / Status dropdown lists become this
+ * org's options.
+ */
+export async function importActivityExcel(
+  orgId: string,
+  _prev: SuperResult & { message?: string },
+  formData: FormData,
+): Promise<SuperResult & { message?: string }> {
+  const superAdmin = await requireSuperAdmin();
+  if (!z.string().uuid().safeParse(orgId).success) return { ok: false, error: 'Consultancy not found.' };
+
+  const file = formData.get('file');
+  if (!(file instanceof File) || file.size === 0) return { ok: false, error: 'Choose an Excel file to upload.' };
+  if (file.size > ACTIVITY_IMPORT_MAX_BYTES) return { ok: false, error: 'That file is too large (2 MB max).' };
+  if (!/\.xlsx$/i.test(file.name)) return { ok: false, error: 'Upload an Excel .xlsx file.' };
+
+  let result;
+  try {
+    result = await parseActivityWorkbook(await file.arrayBuffer());
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Could not read that file.' };
+  }
+  if (result.rows.length === 0) {
+    return { ok: false, error: `No rows to import from the "${result.sheetName}" sheet.` };
+  }
+
+  const service = createServiceClient();
+  const { error } = await service
+    .from('activity_entries')
+    .insert(result.rows.map((r) => ({ ...r, organization_id: orgId, created_by: superAdmin.id })));
+  if (error) return { ok: false, error: 'Could not save the imported rows.' };
+  await mergeActivityOptions(service, orgId, result.options);
+
+  await writeAuditLog({
+    actorId: superAdmin.id,
+    organizationId: orgId,
+    action: 'activity_imported',
+    entity: 'activity_entry',
+    metadata: { file: file.name, sheet: result.sheetName, rows: result.rows.length, skipped: result.skipped.length },
+  });
+
+  revalidatePath(`/super/orgs/${orgId}`);
+  const skippedNote = result.skipped.length
+    ? ` Skipped ${result.skipped.length}: ${result.skipped.slice(0, 5).join('; ')}${result.skipped.length > 5 ? '…' : ''}.`
+    : '';
+  return {
+    ok: true,
+    message: `Imported ${result.rows.length} row${result.rows.length === 1 ? '' : 's'} from "${result.sheetName}".${skippedNote}`,
+  };
 }
 
 export async function updateActivityEntry(
@@ -737,12 +841,7 @@ export async function updateActivityEntry(
 ): Promise<SuperResult> {
   const superAdmin = await requireSuperAdmin();
 
-  const parsed = activityEntrySchema.safeParse({
-    category: formData.get('category') ?? '',
-    title: formData.get('title') ?? '',
-    description: (formData.get('description') as string) || undefined,
-    activity_date: formData.get('activity_date') ?? '',
-  });
+  const parsed = readActivityForm(formData);
   if (!parsed.success) {
     return { ok: false, error: parsed.error.issues[0]!.message };
   }
@@ -751,14 +850,11 @@ export async function updateActivityEntry(
   const service = createServiceClient();
   const { error } = await service
     .from('activity_entries')
-    .update({
-      category: d.category,
-      title: d.title,
-      description: d.description || null,
-      activity_date: d.activity_date,
-    })
-    .eq('id', entryId);
+    .update(d)
+    .eq('id', entryId)
+    .eq('organization_id', orgId);
   if (error) return { ok: false, error: 'Could not update this entry.' };
+  await mergeActivityOptions(service, orgId, { themes: [d.theme], formats: [d.format], statuses: [d.status] });
 
   await writeAuditLog({
     actorId: superAdmin.id,
@@ -766,7 +862,7 @@ export async function updateActivityEntry(
     action: 'activity_entry_updated',
     entity: 'activity_entry',
     entityId: entryId,
-    metadata: { category: d.category, title: d.title },
+    metadata: { topic: d.topic, date: d.activity_date },
   });
 
   revalidatePath(`/super/orgs/${orgId}`);
@@ -777,7 +873,7 @@ export async function deleteActivityEntry(entryId: string, orgId: string): Promi
   const superAdmin = await requireSuperAdmin();
 
   const service = createServiceClient();
-  const { error } = await service.from('activity_entries').delete().eq('id', entryId);
+  const { error } = await service.from('activity_entries').delete().eq('id', entryId).eq('organization_id', orgId);
   if (error) return { ok: false, error: 'Could not delete this entry.' };
 
   await writeAuditLog({

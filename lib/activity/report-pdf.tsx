@@ -1,6 +1,6 @@
 import { Document, Page, View, Text, Image, StyleSheet } from '@react-pdf/renderer';
 import type { PdfLogo } from '@/lib/branding/pdf-logo';
-import type { ActivityEntry } from './types';
+import { formatActivityDate, statusTone, type ActivityEntry } from './types';
 
 const styles = StyleSheet.create({
   page: { padding: 32, fontSize: 9, fontFamily: 'Helvetica', color: '#111827' },
@@ -14,10 +14,12 @@ const styles = StyleSheet.create({
   summaryValue: { fontSize: 13, fontWeight: 700, marginTop: 4 },
   tableHeaderRow: { flexDirection: 'row', borderBottomWidth: 1, paddingVertical: 6, fontWeight: 700 },
   tableRow: { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: '#E5E7EB', paddingVertical: 6 },
-  colDate: { width: '14%', paddingRight: 6 },
-  colCategory: { width: '18%', paddingRight: 6 },
-  colTitle: { width: '30%', paddingRight: 6 },
-  colDescription: { width: '38%' },
+  colDate: { width: '13%', paddingRight: 6 },
+  colTheme: { width: '14%', paddingRight: 6 },
+  colCountry: { width: '11%', paddingRight: 6 },
+  colTopic: { width: '35%', paddingRight: 6 },
+  colFormat: { width: '12%', paddingRight: 6 },
+  colStatus: { width: '15%' },
   empty: { marginTop: 16, color: '#6B7280', textAlign: 'center' },
   footer: { position: 'absolute', bottom: 24, left: 32, right: 32, textAlign: 'center', fontSize: 7, color: '#9CA3AF' },
 });
@@ -37,10 +39,7 @@ export function ActivityReportDocument({
   accentHex: string;
   rangeLabel: string;
 }) {
-  const byCategory = new Map<string, number>();
-  for (const e of entries) byCategory.set(e.category, (byCategory.get(e.category) ?? 0) + 1);
-  const topCategory =
-    [...byCategory.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? '—';
+  const posted = entries.filter((e) => statusTone(e.status) === 'done').length;
 
   return (
     <Document>
@@ -61,30 +60,34 @@ export function ActivityReportDocument({
 
         <View style={styles.summaryRow}>
           <View style={styles.summaryBox}>
-            <Text style={styles.summaryLabel}>Total activities</Text>
+            <Text style={styles.summaryLabel}>Planned posts</Text>
             <Text style={[styles.summaryValue, { color: navyHex }]}>{entries.length}</Text>
           </View>
           <View style={[styles.summaryBox, { backgroundColor: `${accentHex}22`, marginRight: 0 }]}>
-            <Text style={styles.summaryLabel}>Most common category</Text>
-            <Text style={[styles.summaryValue, { color: navyHex }]}>{topCategory}</Text>
+            <Text style={styles.summaryLabel}>Posted</Text>
+            <Text style={[styles.summaryValue, { color: navyHex }]}>{posted}</Text>
           </View>
         </View>
 
         <View style={[styles.tableHeaderRow, { borderBottomColor: navyHex }]}>
           <Text style={styles.colDate}>Date</Text>
-          <Text style={styles.colCategory}>Category</Text>
-          <Text style={styles.colTitle}>Title</Text>
-          <Text style={styles.colDescription}>Description</Text>
+          <Text style={styles.colTheme}>Theme</Text>
+          <Text style={styles.colCountry}>Country</Text>
+          <Text style={styles.colTopic}>Topic</Text>
+          <Text style={styles.colFormat}>Format</Text>
+          <Text style={styles.colStatus}>Status</Text>
         </View>
         {entries.map((e) => (
           <View key={e.id} style={styles.tableRow}>
-            <Text style={styles.colDate}>{new Date(e.activity_date).toLocaleDateString('en-GB')}</Text>
-            <Text style={styles.colCategory}>{e.category}</Text>
-            <Text style={styles.colTitle}>{e.title}</Text>
-            <Text style={styles.colDescription}>{e.description ?? ''}</Text>
+            <Text style={styles.colDate}>{formatActivityDate(e.activity_date)}</Text>
+            <Text style={styles.colTheme}>{e.theme ?? ''}</Text>
+            <Text style={styles.colCountry}>{e.country ?? ''}</Text>
+            <Text style={styles.colTopic}>{e.topic}</Text>
+            <Text style={styles.colFormat}>{e.format ?? ''}</Text>
+            <Text style={styles.colStatus}>{e.status ?? ''}</Text>
           </View>
         ))}
-        {entries.length === 0 && <Text style={styles.empty}>No activity logged in this period.</Text>}
+        {entries.length === 0 && <Text style={styles.empty}>Nothing planned in this period.</Text>}
 
         <Text style={styles.footer} fixed>
           Generated {new Date().toLocaleString('en-GB')} · Powered by Aetarix
