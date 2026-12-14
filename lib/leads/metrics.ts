@@ -64,6 +64,14 @@ export function buildVolumeData(
   for (let i = days - 1; i >= 0; i--) {
     keys.push(zonedDateKey(startOfDayInZone(tz, today.year, today.month, today.day - i), tz));
   }
+  return buildDailyVolume(leads, keys, tz);
+}
+
+/**
+ * Lead count per local date for exactly the given YYYY-MM-DD keys (e.g.
+ * every day of one month), in order. Leads outside them are ignored.
+ */
+export function buildDailyVolume(leads: LeadRow[], keys: string[], tz = 'UTC'): Datum[] {
   const buckets = new Map(keys.map((k) => [k, 0]));
   for (const l of leads) {
     const key = zonedDateKey(new Date(l.created_at), tz);
